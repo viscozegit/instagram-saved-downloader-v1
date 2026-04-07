@@ -1,0 +1,878 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Instagram 저장 콘텐츠 다운로더</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0a0a0a;
+      --surface: #161616;
+      --surface2: #1f1f1f;
+      --border: #2a2a2a;
+      --accent: #e1306c;
+      --accent-hover: #c1255a;
+      --accent-soft: rgba(225,48,108,0.1);
+      --text: #f5f5f5;
+      --text-muted: #888;
+      --text-dim: #555;
+      --green: #22c55e;
+      --yellow: #f59e0b;
+      --radius: 14px;
+      --radius-sm: 9px;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ── Header ─────────────────────────────── */
+    header {
+      padding: 18px 28px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      position: sticky;
+      top: 0;
+      background: rgba(10,10,10,0.9);
+      backdrop-filter: blur(12px);
+      z-index: 10;
+    }
+
+    .logo {
+      width: 34px; height: 34px;
+      background: linear-gradient(135deg, #f58529, #dd2a7b, #8134af);
+      border-radius: 9px;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+    .logo svg { width: 19px; height: 19px; stroke: #fff; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+    header h1 { font-size: 16px; font-weight: 700; letter-spacing: -0.3px; }
+
+    #user-badge {
+      margin-left: auto;
+      display: none;
+      align-items: center;
+      gap: 10px;
+    }
+    #user-name { font-size: 13px; color: var(--text-muted); }
+    #btn-logout {
+      font-size: 12px;
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text-dim);
+      padding: 5px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: color .15s, border-color .15s;
+    }
+    #btn-logout:hover { color: var(--accent); border-color: var(--accent); }
+
+    /* ── Main ───────────────────────────────── */
+    main {
+      flex: 1;
+      padding: 40px 28px 60px;
+      max-width: 1200px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    /* ── Screens ────────────────────────────── */
+    .screen { display: none; }
+    .screen.active { display: block; }
+    #screen-gallery.active { display: flex; flex-direction: column; }
+    #screen-loading.active,
+    #screen-empty.active { display: flex; }
+
+    /* ── Login ──────────────────────────────── */
+    #screen-login {
+      max-width: 400px;
+      margin: 0 auto;
+    }
+
+    .login-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 40px 36px;
+    }
+
+    .login-header { text-align: center; margin-bottom: 32px; }
+    .login-logo {
+      width: 60px; height: 60px;
+      background: linear-gradient(135deg, #f58529, #dd2a7b, #8134af);
+      border-radius: 16px;
+      display: flex; align-items: center; justify-content: center;
+      margin: 0 auto 16px;
+    }
+    .login-logo svg { width: 30px; height: 30px; stroke: #fff; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .login-header h2 { font-size: 20px; font-weight: 700; margin-bottom: 6px; }
+    .login-header p { font-size: 13px; color: var(--text-muted); }
+
+    .form-group { margin-bottom: 14px; }
+    .form-group label { display: block; font-size: 12px; font-weight: 600; color: var(--text-muted); margin-bottom: 6px; letter-spacing: .5px; text-transform: uppercase; }
+
+    .input-wrap { position: relative; }
+    .form-group input {
+      width: 100%;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      color: var(--text);
+      font-size: 14px;
+      padding: 11px 14px;
+      outline: none;
+      transition: border-color .15s;
+    }
+    .form-group input:focus { border-color: var(--accent); }
+    .form-group input::placeholder { color: var(--text-dim); }
+
+    .toggle-pw {
+      position: absolute;
+      right: 12px; top: 50%;
+      transform: translateY(-50%);
+      background: none; border: none; cursor: pointer;
+      color: var(--text-dim); padding: 4px;
+    }
+    .toggle-pw svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+    .btn-login {
+      width: 100%;
+      background: linear-gradient(135deg, #f58529, #dd2a7b);
+      color: #fff;
+      border: none;
+      border-radius: var(--radius-sm);
+      font-size: 15px;
+      font-weight: 700;
+      padding: 13px;
+      cursor: pointer;
+      margin-top: 8px;
+      transition: opacity .15s, transform .1s;
+      letter-spacing: .2px;
+    }
+    .btn-login:hover:not(:disabled) { opacity: .9; }
+    .btn-login:active:not(:disabled) { transform: scale(.98); }
+    .btn-login:disabled { opacity: .5; cursor: not-allowed; }
+
+    .login-note {
+      margin-top: 20px;
+      padding: 14px;
+      background: rgba(245, 158, 11, 0.08);
+      border: 1px solid rgba(245, 158, 11, 0.2);
+      border-radius: var(--radius-sm);
+      font-size: 12px;
+      color: var(--yellow);
+      line-height: 1.6;
+    }
+    .login-note strong { display: block; margin-bottom: 4px; }
+
+    /* ── Tab bar ────────────────────────────── */
+    .tab-bar {
+      display: flex;
+      background: var(--surface2);
+      border-radius: var(--radius-sm);
+      padding: 3px;
+      margin-bottom: 20px;
+      gap: 3px;
+    }
+    .tab {
+      flex: 1; border: none; background: transparent;
+      color: var(--text-muted); font-size: 13px; font-weight: 600;
+      padding: 8px 10px; border-radius: 7px; cursor: pointer;
+      transition: background .15s, color .15s;
+    }
+    .tab.active { background: var(--surface); color: var(--text); }
+
+    /* ── How-to box ─────────────────────────── */
+    .how-to {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 14px 16px;
+      margin-bottom: 16px;
+    }
+    .how-to-title { font-size: 12px; font-weight: 700; color: var(--text-muted); margin-bottom: 10px; letter-spacing: .3px; }
+    .how-to ol { padding-left: 16px; }
+    .how-to li { font-size: 12px; color: var(--text-muted); line-height: 1.8; }
+    .how-to strong { color: var(--text); }
+    .how-to code { font-size: 11px; background: var(--border); padding: 1px 5px; border-radius: 4px; color: var(--accent); }
+
+    /* ── 2FA ────────────────────────────────── */
+    #screen-2fa { max-width: 400px; margin: 0 auto; }
+    .tfa-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 40px 36px;
+      text-align: center;
+    }
+    .tfa-icon { font-size: 48px; margin-bottom: 16px; }
+    .tfa-card h2 { font-size: 20px; font-weight: 700; margin-bottom: 8px; }
+    .tfa-card p { font-size: 13px; color: var(--text-muted); margin-bottom: 28px; line-height: 1.6; }
+    #tfa-input {
+      width: 100%;
+      text-align: center;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      color: var(--text);
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: 8px;
+      padding: 14px;
+      outline: none;
+      margin-bottom: 14px;
+    }
+    #tfa-input:focus { border-color: var(--accent); }
+
+    /* ── Loading screen ─────────────────────── */
+    #screen-loading {
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 300px;
+      gap: 18px;
+    }
+    .spinner {
+      width: 44px; height: 44px;
+      border: 3px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin .75s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #loading-msg { font-size: 14px; color: var(--text-muted); }
+
+    /* ── Empty screen ───────────────────────── */
+    #screen-empty {
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 300px;
+      gap: 12px;
+      color: var(--text-muted);
+    }
+    #screen-empty svg { width: 52px; height: 52px; stroke: var(--text-dim); fill: none; stroke-width: 1.3; }
+    #screen-empty p { font-size: 15px; }
+    #screen-empty small { font-size: 13px; color: var(--text-dim); }
+
+    /* ── Toolbar ────────────────────────────── */
+    #toolbar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 20px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      border: none; border-radius: var(--radius-sm);
+      font-size: 13px; font-weight: 600;
+      cursor: pointer; padding: 8px 16px;
+      transition: background .15s, opacity .15s;
+    }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+    .btn-secondary { background: var(--surface2); color: var(--text); border: 1px solid var(--border); }
+    .btn-secondary:hover { background: var(--border); }
+    .btn:disabled { opacity: .35; cursor: not-allowed; }
+    .btn-ghost { background: transparent; color: var(--text-dim); border: 1px solid var(--border); font-size: 12px; padding: 6px 12px; }
+    .btn-ghost:hover { color: var(--text-muted); border-color: var(--text-dim); }
+
+    #counter { margin-left: auto; font-size: 13px; color: var(--text-muted); }
+    #counter span { color: var(--accent); font-weight: 700; }
+
+    /* ── Grid ───────────────────────────────── */
+    #grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+      gap: 12px;
+    }
+
+    /* ── Card ───────────────────────────────── */
+    .card {
+      background: var(--surface);
+      border-radius: var(--radius);
+      overflow: hidden;
+      cursor: pointer;
+      border: 2px solid transparent;
+      transition: border-color .15s, transform .15s;
+      position: relative;
+      user-select: none;
+    }
+    .card:hover { transform: translateY(-2px); }
+    .card.selected { border-color: var(--accent); }
+
+    .thumb-wrap {
+      position: relative;
+      aspect-ratio: 1 / 1;
+      background: var(--surface2);
+      overflow: hidden;
+    }
+    .thumb-wrap img {
+      width: 100%; height: 100%;
+      object-fit: cover; display: block;
+    }
+    .thumb-wrap .no-img {
+      width: 100%; height: 100%;
+      display: flex; align-items: center; justify-content: center;
+      color: var(--text-dim); font-size: 11px;
+    }
+
+    /* checkbox */
+    .check {
+      position: absolute; top: 8px; left: 8px;
+      width: 22px; height: 22px;
+      border-radius: 50%;
+      border: 2px solid rgba(255,255,255,.65);
+      background: rgba(0,0,0,.4);
+      display: flex; align-items: center; justify-content: center;
+      transition: background .15s, border-color .15s;
+      z-index: 2;
+    }
+    .card.selected .check { background: var(--accent); border-color: var(--accent); }
+    .check svg { width: 11px; height: 11px; stroke: #fff; fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; opacity: 0; transition: opacity .15s; }
+    .card.selected .check svg { opacity: 1; }
+
+    /* badges */
+    .badge {
+      position: absolute; top: 8px; right: 8px;
+      background: rgba(0,0,0,.55);
+      border-radius: 6px;
+      padding: 3px 6px;
+      display: flex; align-items: center; gap: 4px;
+      z-index: 2;
+    }
+    .badge svg { width: 13px; height: 13px; fill: #fff; }
+    .badge span { font-size: 11px; color: #fff; font-weight: 600; }
+
+    /* play button */
+    .play-icon {
+      position: absolute; inset: 0;
+      display: flex; align-items: center; justify-content: center;
+      background: rgba(0,0,0,.28);
+      pointer-events: none;
+    }
+    .play-icon svg { width: 34px; height: 34px; fill: rgba(255,255,255,.9); filter: drop-shadow(0 2px 4px rgba(0,0,0,.5)); }
+
+    .card-footer { padding: 9px 12px; }
+    .card-date { font-size: 12px; color: var(--text-muted); }
+    .card-type { font-size: 11px; color: var(--text-dim); margin-top: 2px; }
+
+    /* ── Progress overlay ───────────────────── */
+    #progress-overlay {
+      display: none;
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,.72);
+      align-items: center; justify-content: center;
+      z-index: 200;
+      backdrop-filter: blur(6px);
+    }
+    .progress-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 36px 44px;
+      text-align: center; min-width: 300px;
+    }
+    .progress-box .spinner { margin: 0 auto 16px; }
+    .progress-box h3 { font-size: 15px; margin-bottom: 6px; }
+    .progress-box p { font-size: 13px; color: var(--text-muted); }
+
+    /* ── Toast ──────────────────────────────── */
+    #toast {
+      position: fixed; bottom: 30px; left: 50%;
+      transform: translateX(-50%) translateY(10px);
+      background: var(--surface2); border: 1px solid var(--border);
+      color: var(--text); padding: 11px 20px;
+      border-radius: 10px; font-size: 13px; font-weight: 500;
+      opacity: 0; pointer-events: none;
+      transition: opacity .25s, transform .25s;
+      z-index: 300; white-space: pre-line; text-align: center; max-width: 340px;
+    }
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    #toast.error { border-color: #ef4444; color: #f87171; }
+    #toast.success { border-color: var(--green); color: var(--green); }
+    #toast.warn { border-color: var(--yellow); color: var(--yellow); }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <svg viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="white" stroke="none"/></svg>
+  </div>
+  <h1>Instagram 저장 콘텐츠 다운로더</h1>
+  <div id="user-badge">
+    <span id="user-name"></span>
+    <button id="btn-logout">로그아웃</button>
+  </div>
+</header>
+
+<main>
+
+  <!-- ── Login ── -->
+  <div id="screen-login" class="screen active">
+    <div class="login-card">
+      <div class="login-header">
+        <div class="login-logo">
+          <svg viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="white" stroke="none"/></svg>
+        </div>
+        <h2>저장 콘텐츠 다운로더</h2>
+        <p>브라우저 세션을 그대로 사용합니다<br/>비밀번호 입력 불필요</p>
+      </div>
+
+      <!-- Tab toggle -->
+      <div class="tab-bar">
+        <button class="tab active" data-tab="session">Session ID (권장)</button>
+        <button class="tab" data-tab="password">계정 로그인</button>
+      </div>
+
+      <!-- Session ID tab -->
+      <div id="tab-session">
+        <div class="how-to">
+          <div class="how-to-title">브라우저에서 Session ID 복사하는 방법</div>
+          <ol>
+            <li>Chrome에서 <strong>instagram.com</strong> 접속 후 로그인</li>
+            <li><strong>F12</strong> → Application 탭 → Cookies → <code>https://www.instagram.com</code></li>
+            <li><code>sessionid</code> 항목의 값(Value) 복사</li>
+          </ol>
+        </div>
+        <div class="form-group">
+          <label>Session ID</label>
+          <div class="input-wrap">
+            <input type="password" id="input-sessionid" placeholder="sessionid 값 붙여넣기" autocomplete="off" />
+            <button class="toggle-pw" id="btn-toggle-sid" type="button" tabindex="-1">
+              <svg viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+          </div>
+        </div>
+        <button class="btn-login" id="btn-login-session">로그인</button>
+      </div>
+
+      <!-- Password tab -->
+      <div id="tab-password" style="display:none;">
+        <div class="form-group">
+          <label>사용자명 (Username)</label>
+          <input type="text" id="input-username" placeholder="Instagram 사용자명" autocomplete="username" />
+        </div>
+        <div class="form-group">
+          <label>비밀번호</label>
+          <div class="input-wrap">
+            <input type="password" id="input-password" placeholder="비밀번호" autocomplete="current-password" />
+            <button class="toggle-pw" id="btn-toggle-pw" type="button" tabindex="-1">
+              <svg viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+          </div>
+        </div>
+        <button class="btn-login" id="btn-login">로그인</button>
+      </div>
+
+      <div class="login-note">
+        <strong>개인정보 안내</strong>
+        입력한 정보는 외부로 전송되지 않습니다.
+        세션은 로컬 파일(<code>.instagram_session.json</code>)에만 저장됩니다.
+      </div>
+    </div>
+  </div>
+
+  <!-- ── 2FA ── -->
+  <div id="screen-2fa" class="screen">
+    <div class="tfa-card">
+      <div class="tfa-icon">🔐</div>
+      <h2>2단계 인증</h2>
+      <p>Instagram 앱 또는 SMS로 전송된<br/>6자리 인증 코드를 입력해주세요</p>
+      <input type="text" id="tfa-input" maxlength="6" inputmode="numeric" placeholder="000000" />
+      <button class="btn-login" id="btn-tfa">인증 확인</button>
+    </div>
+  </div>
+
+  <!-- ── Loading ── -->
+  <div id="screen-loading" class="screen">
+    <div class="spinner"></div>
+    <p id="loading-msg">저장된 게시물을 불러오는 중...</p>
+  </div>
+
+  <!-- ── Gallery ── -->
+  <div id="screen-gallery" class="screen">
+    <div id="toolbar">
+      <button class="btn btn-secondary" id="btn-select-all">전체 선택</button>
+      <button class="btn btn-secondary" id="btn-deselect">선택 해제</button>
+      <span id="counter">선택됨: <span id="count">0</span>개 / 전체 <span id="total">0</span>개</span>
+      <button class="btn btn-primary" id="btn-download" disabled>다운로드 ZIP</button>
+    </div>
+    <div id="grid"></div>
+  </div>
+
+  <!-- ── Empty ── -->
+  <div id="screen-empty" class="screen">
+    <svg viewBox="0 0 24 24"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+    <p>저장된 게시물이 없습니다</p>
+    <small>Instagram에서 게시물을 저장하면 여기에 표시됩니다</small>
+  </div>
+
+</main>
+
+<!-- Progress overlay -->
+<div id="progress-overlay">
+  <div class="progress-box">
+    <div class="spinner"></div>
+    <h3>ZIP 생성 중...</h3>
+    <p id="progress-msg">서버에서 미디어를 다운로드하고 있습니다</p>
+  </div>
+</div>
+
+<!-- Toast -->
+<div id="toast"></div>
+
+<script>
+// ── State ────────────────────────────────────────────
+let posts = [];
+let selected = new Set();
+let tfaUsername = '';
+
+// ── DOM ──────────────────────────────────────────────
+const $ = id => document.getElementById(id);
+const screens = {
+  login: $('screen-login'),
+  tfa: $('screen-2fa'),
+  loading: $('screen-loading'),
+  gallery: $('screen-gallery'),
+  empty: $('screen-empty'),
+};
+
+// ── Screen switching ─────────────────────────────────
+function showScreen(name) {
+  Object.values(screens).forEach(s => s.classList.remove('active'));
+  screens[name].classList.add('active');
+}
+
+// ── Init ─────────────────────────────────────────────
+(async function init() {
+  try {
+    const res = await fetch('/api/status');
+    const data = await res.json();
+    if (data.logged_in) {
+      setUserBadge(data.username);
+      showScreen('loading');
+      await fetchSaved();
+    } else {
+      showScreen('login');
+    }
+  } catch {
+    showScreen('login');
+  }
+})();
+
+// ── Tab switching ─────────────────────────────────────
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    tab.classList.add('active');
+    const target = tab.dataset.tab;
+    $('tab-session').style.display = target === 'session' ? 'block' : 'none';
+    $('tab-password').style.display = target === 'password' ? 'block' : 'none';
+  });
+});
+
+// ── Session ID login ──────────────────────────────────
+$('btn-toggle-sid').addEventListener('click', () => {
+  const inp = $('input-sessionid');
+  inp.type = inp.type === 'password' ? 'text' : 'password';
+});
+
+$('input-sessionid').addEventListener('keydown', e => { if (e.key === 'Enter') doSessionLogin(); });
+$('btn-login-session').addEventListener('click', doSessionLogin);
+
+async function doSessionLogin() {
+  const sessionid = $('input-sessionid').value.trim();
+  if (!sessionid) { showToast('Session ID를 입력해주세요', 'error'); return; }
+
+  const btn = $('btn-login-session');
+  btn.disabled = true;
+  btn.textContent = '연결 중...';
+
+  try {
+    const res = await fetch('/api/login/session', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionid }),
+    });
+    const data = await res.json();
+
+    if (data.error) { showToast(data.error, 'error'); return; }
+    if (data.success) {
+      setUserBadge(data.username);
+      showScreen('loading');
+      await fetchSaved();
+    }
+  } catch {
+    showToast('서버 연결 실패. app.py 가 실행 중인지 확인해주세요.', 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '로그인';
+  }
+}
+
+// ── Password login ────────────────────────────────────
+$('btn-toggle-pw').addEventListener('click', () => {
+  const inp = $('input-password');
+  inp.type = inp.type === 'password' ? 'text' : 'password';
+});
+
+$('input-password').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+$('input-username').addEventListener('keydown', e => { if (e.key === 'Enter') $('input-password').focus(); });
+$('btn-login').addEventListener('click', doLogin);
+
+async function doLogin() {
+  const username = $('input-username').value.trim();
+  const password = $('input-password').value.trim();
+  if (!username || !password) { showToast('사용자명과 비밀번호를 입력해주세요', 'error'); return; }
+
+  $('btn-login').disabled = true;
+  $('btn-login').textContent = '로그인 중...';
+
+  try {
+    const res = await fetch('/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password }),
+    });
+    const data = await res.json();
+
+    if (data.two_factor) {
+      tfaUsername = data.username || username;
+      showScreen('tfa');
+      setTimeout(() => $('tfa-input').focus(), 100);
+      return;
+    }
+    if (data.error) { showToast(data.error, 'error'); return; }
+    if (data.success) {
+      setUserBadge(data.username);
+      showScreen('loading');
+      await fetchSaved();
+    }
+  } catch {
+    showToast('서버 연결 실패. app.py 가 실행 중인지 확인해주세요.', 'error');
+  } finally {
+    $('btn-login').disabled = false;
+    $('btn-login').textContent = '로그인';
+  }
+}
+
+// ── 2FA ──────────────────────────────────────────────
+$('tfa-input').addEventListener('keydown', e => { if (e.key === 'Enter') doTfa(); });
+$('btn-tfa').addEventListener('click', doTfa);
+
+async function doTfa() {
+  const code = $('tfa-input').value.trim();
+  if (code.length < 6) { showToast('6자리 코드를 입력해주세요', 'error'); return; }
+
+  $('btn-tfa').disabled = true;
+  $('btn-tfa').textContent = '확인 중...';
+
+  try {
+    const res = await fetch('/api/2fa', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code, username: tfaUsername }),
+    });
+    const data = await res.json();
+
+    if (data.error) { showToast(data.error, 'error'); return; }
+    if (data.success) {
+      setUserBadge(data.username);
+      showScreen('loading');
+      await fetchSaved();
+    }
+  } catch {
+    showToast('서버 오류', 'error');
+  } finally {
+    $('btn-tfa').disabled = false;
+    $('btn-tfa').textContent = '인증 확인';
+  }
+}
+
+// ── Fetch saved posts ─────────────────────────────────
+async function fetchSaved() {
+  $('loading-msg').textContent = '저장된 게시물을 불러오는 중...\n(게시물 수에 따라 시간이 걸릴 수 있습니다)';
+  try {
+    const res = await fetch('/api/saved');
+    const data = await res.json();
+
+    if (data.login_required) { showScreen('login'); return; }
+    if (data.error) { showToast(data.error, 'error'); showScreen('login'); return; }
+
+    posts = data.posts || [];
+    if (posts.length === 0) { showScreen('empty'); return; }
+
+    $('total').textContent = posts.length;
+    renderGrid();
+    showScreen('gallery');
+  } catch {
+    showToast('게시물 로드 실패. 서버를 확인해주세요.', 'error');
+    showScreen('login');
+  }
+}
+
+// ── Grid ─────────────────────────────────────────────
+function renderGrid() {
+  const grid = $('grid');
+  grid.innerHTML = '';
+  selected.clear();
+  updateToolbar();
+
+  posts.forEach((post, idx) => {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.dataset.idx = idx;
+
+    const typeLabel = post.media_type === 2 ? '동영상'
+                    : post.media_type === 8 ? `캐러셀 ${post.resource_count}장`
+                    : '이미지';
+
+    // Thumb
+    let thumbInner = '';
+    const thumb = post.thumbnail_url;
+
+    if (thumb) {
+      thumbInner += `<img src="${escHtml(thumb)}" alt="" loading="lazy" />`;
+    } else {
+      thumbInner += `<div class="no-img">미리보기 없음</div>`;
+    }
+
+    // Badges
+    if (post.media_type === 2) {
+      thumbInner += `<div class="play-icon"><svg viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg></div>`;
+    }
+    if (post.media_type === 8) {
+      thumbInner += `<div class="badge"><svg viewBox="0 0 24 24" style="fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><rect x="2" y="7" width="3" height="10"/><rect x="8" y="3" width="8" height="18"/><rect x="19" y="7" width="3" height="10"/></svg><span>${post.resource_count}</span></div>`;
+    }
+
+    // Checkbox
+    thumbInner += `<div class="check"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></div>`;
+
+    card.innerHTML = `
+      <div class="thumb-wrap">${thumbInner}</div>
+      <div class="card-footer">
+        <div class="card-date">${formatDate(post.taken_at)}</div>
+        <div class="card-type">${typeLabel}</div>
+      </div>`;
+
+    card.addEventListener('click', () => toggleSelect(idx));
+    grid.appendChild(card);
+  });
+}
+
+// ── Selection ─────────────────────────────────────────
+function toggleSelect(idx) {
+  if (selected.has(idx)) selected.delete(idx);
+  else selected.add(idx);
+  const card = document.querySelector(`.card[data-idx="${idx}"]`);
+  card?.classList.toggle('selected', selected.has(idx));
+  updateToolbar();
+}
+
+function updateToolbar() {
+  $('count').textContent = selected.size;
+  $('btn-download').disabled = selected.size === 0;
+}
+
+$('btn-select-all').addEventListener('click', () => {
+  posts.forEach((_, i) => selected.add(i));
+  document.querySelectorAll('.card').forEach(c => c.classList.add('selected'));
+  updateToolbar();
+});
+
+$('btn-deselect').addEventListener('click', () => {
+  selected.clear();
+  document.querySelectorAll('.card').forEach(c => c.classList.remove('selected'));
+  updateToolbar();
+});
+
+// ── Download ──────────────────────────────────────────
+$('btn-download').addEventListener('click', async () => {
+  if (selected.size === 0) { showToast('다운로드할 항목을 선택해주세요', 'error'); return; }
+
+  const pks = [...selected].map(i => posts[i].pk);
+  $('progress-overlay').style.display = 'flex';
+  $('progress-msg').textContent = `${pks.length}개 미디어를 가져오는 중...`;
+
+  try {
+    const res = await fetch('/api/download', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pks }),
+    });
+
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || `서버 오류 (${res.status})`);
+    }
+
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `instagram_saved_${today()}.zip`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast(`${pks.length}개 파일 다운로드 완료`, 'success');
+  } catch (e) {
+    showToast(e.message, 'error');
+  } finally {
+    $('progress-overlay').style.display = 'none';
+  }
+});
+
+// ── Logout ────────────────────────────────────────────
+$('btn-logout').addEventListener('click', async () => {
+  await fetch('/api/logout', { method: 'POST' });
+  $('user-badge').style.display = 'none';
+  posts = [];
+  selected.clear();
+  $('grid').innerHTML = '';
+  $('input-username').value = '';
+  $('input-password').value = '';
+  showScreen('login');
+  showToast('로그아웃 완료', '');
+});
+
+// ── Helpers ───────────────────────────────────────────
+function setUserBadge(username) {
+  $('user-name').textContent = `@${username}`;
+  $('user-badge').style.display = 'flex';
+}
+
+function formatDate(iso) {
+  if (!iso) return '날짜 없음';
+  const d = new Date(iso);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}.${m}.${day}`;
+}
+
+function today() { return new Date().toISOString().slice(0, 10); }
+function escHtml(s) { return String(s).replace(/"/g, '&quot;'); }
+
+let toastTimer;
+function showToast(msg, type = '') {
+  clearTimeout(toastTimer);
+  const t = $('toast');
+  t.textContent = msg;
+  t.className = 'show' + (type ? ' ' + type : '');
+  toastTimer = setTimeout(() => { t.className = ''; }, type === 'error' ? 4000 : 3000);
+}
+</script>
+</body>
+</html>
